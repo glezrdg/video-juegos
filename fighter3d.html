@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>Stick Slasher 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Black+Ops+One&family=Inter:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  :root { --red: #ff2a2a; --gold: #ffd54a; --bg1: #1a1f24; --bg2: #0e1317; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'Inter', 'Segoe UI', Arial, sans-serif; background: #000; color: #fff; }
+  #game { position: relative; width: 100vw; height: 100vh; max-width: 540px; margin: 0 auto; overflow: hidden; background: #0a0e12; }
+  #cv3d { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  .loading {
+    position: absolute; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, #1a1f24 0%, #0a0e12 70%);
+    font-family: 'Black Ops One', sans-serif;
+    font-size: 24px; color: var(--gold); letter-spacing: 4px;
+    text-shadow: 0 0 14px rgba(255, 213, 74, 0.6);
+  }
+  .loading.hidden { display: none; }
+  .err {
+    position: absolute; inset: 0; z-index: 60;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.9); padding: 24px;
+    font-family: 'Russo One', sans-serif; color: var(--red); text-align: center; font-size: 16px; letter-spacing: 1px;
+  }
+  .err.on { display: flex; }
+
+  .back-link {
+    position: absolute; top: 12px; left: 12px;
+    background: rgba(0,0,0,0.7); border: 2px solid var(--red);
+    color: var(--gold); padding: 8px 14px; border-radius: 8px;
+    text-decoration: none;
+    font-family: 'Russo One', sans-serif;
+    font-size: 13px; letter-spacing: 2px;
+    cursor: pointer; z-index: 30;
+    text-shadow: 1px 1px 0 #000;
+  }
+
+  .hint {
+    position: absolute; bottom: 14px; left: 0; right: 0;
+    text-align: center; pointer-events: none; z-index: 10;
+    font-family: 'Inter', sans-serif; font-weight: 800;
+    font-size: 12px; color: rgba(255,255,255,0.75);
+    letter-spacing: 2px;
+    text-shadow: 1px 1px 0 #000;
+  }
+  .hint b { color: var(--gold); }
+
+  .badge {
+    position: absolute; top: 12px; right: 12px;
+    background: linear-gradient(180deg, var(--red), #6b0000);
+    color: white; border: 2px solid var(--gold);
+    font-family: 'Russo One', sans-serif; font-size: 12px;
+    padding: 6px 12px; border-radius: 8px; letter-spacing: 2px;
+    z-index: 30;
+    text-shadow: 1px 1px 0 #000;
+    box-shadow: 0 0 10px rgba(255, 42, 42, 0.5);
+  }
+
+  /* Joystick mobile */
+  .joystick {
+    position: absolute; pointer-events: none; z-index: 6;
+    width: 110px; height: 110px; border-radius: 50%;
+    border: 3px solid rgba(255, 213, 74, 0.4);
+    background: rgba(0,0,0,0.3); display: none;
+  }
+  .joystick.active { display: block; }
+  .joystick-knob {
+    position: absolute; top: 50%; left: 50%;
+    width: 50px; height: 50px; margin: -25px 0 0 -25px;
+    border-radius: 50%;
+    background: rgba(255, 213, 74, 0.5);
+    border: 2px solid var(--gold);
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="cv3d"></canvas>
+  <a href="menu.html" class="back-link">← MENÚ</a>
+  <div class="badge">3D MVP</div>
+  <div class="hint"><b>WASD</b> mover · <b>ratón / tap</b> girar cámara (opcional)</div>
+  <div class="joystick" id="joystick"><div class="joystick-knob" id="joyKnob"></div></div>
+  <div class="loading" id="loading">CARGANDO 3D…</div>
+  <div class="err" id="err">No se pudo cargar Three.js.<br>Revisa tu conexión e inténtalo de nuevo.</div>
+</div>
+
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"
+  onerror="document.getElementById('err').classList.add('on'); document.getElementById('loading').classList.add('hidden');"></script>
+<script>
+// =================================================================
+// STICK SLASHER 3D · MVP
+// =================================================================
+if (typeof THREE === 'undefined') {
+  // Three.js no cargó
+  document.getElementById('err').classList.add('on');
+  document.getElementById('loading').classList.add('hidden');
+} else {
+  bootstrap();
+}
+
+function bootstrap() {
+  const cv = document.getElementById('cv3d');
+  const gameEl = document.getElementById('game');
+
+  // ---------- Persistencia (reuso del patrón 2D) ----------
+  const SAVE_KEY = 'stickFighter3d_v1';
+  const defaultState = {
+    cosmetics: {
+      char: { owned: ['greenSamurai'], equipped: 'greenSamurai' },
+    },
+  };
+  let state = loadState();
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return structuredClone(defaultState);
+      return { ...structuredClone(defaultState), ...JSON.parse(raw) };
+    } catch { return structuredClone(defaultState); }
+  }
+  function saveState() { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }
+
+  // ---------- Catálogo de skins (matchea fighter.html 2D) ----------
+  const CHAR_SKINS = {
+    default:      { name: 'STICKMAN',       color: '#1a1a1a', clothing: 'tunic',  accessory: 'none' },
+    ninja:        { name: 'NINJA',          color: '#1a1a1a', clothingColor: '#0a0a14', accessory: 'headband' },
+    greenSamurai: { name: 'SAMURAI VERDE',  color: '#5dd068', legColor: '#1a1a1a', clothingColor: '#6020c8', accessory: 'goldenHelm' },
+    bambooMonk:   { name: 'MONJE BAMBÚ',    color: '#5dd068', clothingColor: '#6020c8', accessory: 'coneHat' },
+    iceKing:      { name: 'REY DEL HIELO',  color: '#f0f0f0', legColor: '#2030a0', clothingColor: '#fafafa', accessory: 'iceCrown' },
+    knight:       { name: 'CABALLERO ALADO',color: '#f0f0f0', clothingColor: '#e8e8e8', accessory: 'wingedHelm' },
+    jester:       { name: 'BUFÓN',          color: '#f0f0f0', armColor: '#c41a1a', legColor: '#1a1a1a', clothingColor: '#fafafa', accessory: 'jesterCrown' },
+    cyberpunk:    { name: 'CYBER PUNK',     color: '#1a1a1a', legColor: '#c41a1a', clothingColor: '#1a1a1a', accessory: 'goggles' },
+    demon:        { name: 'DEMONIO',        color: '#c41a1a', accessory: 'demon',    clothingColor: '#8b0000' },
+  };
+
+  // =================================================================
+  // THREE.JS SETUP
+  // =================================================================
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0e12);
+  scene.fog = new THREE.Fog(0x0a0e12, 80, 300);
+
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500);
+  camera.position.set(0, 30, 30);
+
+  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  function resize() {
+    const rect = gameEl.getBoundingClientRect();
+    renderer.setSize(rect.width, rect.height, false);
+    camera.aspect = rect.width / rect.height;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Iluminación
+  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  const sun = new THREE.DirectionalLight(0xfff0d0, 1.1);
+  sun.position.set(40, 80, 30);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -100;
+  sun.shadow.camera.right = 100;
+  sun.shadow.camera.top = 100;
+  sun.shadow.camera.bottom = -100;
+  sun.shadow.camera.near = 10;
+  sun.shadow.camera.far = 200;
+  sun.shadow.bias = -0.001;
+  scene.add(sun);
+
+  // Luz de relleno azulada para shadows menos duras
+  const fill = new THREE.DirectionalLight(0x6080a0, 0.35);
+  fill.position.set(-30, 40, -20);
+  scene.add(fill);
+
+  // =================================================================
+  // ARENA
+  // =================================================================
+  const ARENA_W = 160, ARENA_D = 110;
+
+  // Suelo con grilla
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.9, metalness: 0.1 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_W, ARENA_D), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Grid helper encima del suelo (efecto grilla)
+  const grid = new THREE.GridHelper(ARENA_W, 20, 0x3a4048, 0x5a6068);
+  grid.position.y = 0.01;
+  scene.add(grid);
+
+  // Paredes
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xa8acb0, roughness: 0.8 });
+  const wallHeight = 12;
+  function makeWall(w, h, d, x, y, z) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+    wall.position.set(x, y, z);
+    wall.receiveShadow = true; wall.castShadow = true;
+    scene.add(wall);
+    return wall;
+  }
+  makeWall(ARENA_W + 2, wallHeight, 2, 0, wallHeight / 2, -ARENA_D / 2 - 1);
+  makeWall(ARENA_W + 2, wallHeight, 2, 0, wallHeight / 2, ARENA_D / 2 + 1);
+  makeWall(2, wallHeight, ARENA_D + 2, -ARENA_W / 2 - 1, wallHeight / 2, 0);
+  makeWall(2, wallHeight, ARENA_D + 2, ARENA_W / 2 + 1, wallHeight / 2, 0);
+
+  // Obstáculos dispersos
+  const obstacles = [];
+  function addObstacle(type, x, z) {
+    let geo, mat, y, r;
+    if (type === 'barrel') {
+      geo = new THREE.CylinderGeometry(3, 3, 6, 16);
+      mat = new THREE.MeshStandardMaterial({ color: 0x7a4a1a, roughness: 0.85 });
+      y = 3; r = 3;
+    } else if (type === 'crate') {
+      geo = new THREE.BoxGeometry(6, 6, 6);
+      mat = new THREE.MeshStandardMaterial({ color: 0xa07030, roughness: 0.8 });
+      y = 3; r = 3.5;
+    } else {
+      geo = new THREE.CylinderGeometry(3.5, 3.5, 14, 16);
+      mat = new THREE.MeshStandardMaterial({ color: 0xa8aab0, roughness: 0.7 });
+      y = 7; r = 3.5;
+    }
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+    obstacles.push({ x, z, r });
+  }
+  // 6 obstáculos repartidos
+  addObstacle('column', -40, -25);
+  addObstacle('column', 40, 25);
+  addObstacle('barrel', -20, 30);
+  addObstacle('barrel', 25, -15);
+  addObstacle('crate', -55, 10);
+  addObstacle('crate', 55, -35);
+
+  function collideObstacle(x, z, rSelf) {
+    for (const o of obstacles) {
+      const dx = x - o.x, dz = z - o.z;
+      const minD = rSelf + o.r;
+      const d = Math.hypot(dx, dz);
+      if (d < minD && d > 0) {
+        return { x: x + (dx / d) * (minD - d), z: z + (dz / d) * (minD - d) };
+      }
+    }
+    return { x, z };
+  }
+
+  // =================================================================
+  // STICKMAN 3D (primitivas jerarquizadas)
+  // =================================================================
+  const BODY_PROPS = {
+    headR: 0.9,
+    neckH: 0.5,
+    torsoH: 3.2,
+    torsoW: 1.6,
+    shoulderOff: 1.2,
+    hipOff: 0.7,
+    upperArm: 1.6,
+    forearm: 1.6,
+    upperLeg: 1.9,
+    lowerLeg: 1.9,
+    limbR: 0.32,
+  };
+
+  function mat(color, extra = {}) {
+    return new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.05, ...extra });
+  }
+
+  // Limb de 2 huesos con pivotes para rotar en hip/knee (o shoulder/elbow)
+  function buildLimb(color, upperL, lowerL, r) {
+    const root = new THREE.Group(); // pivote en la articulación superior (hombro/cadera)
+    // hueso superior: cilindro que va hacia abajo
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.9, upperL, 10), mat(color));
+    upper.position.y = -upperL / 2;
+    upper.castShadow = true;
+    root.add(upper);
+    // pivote del knee/elbow (al final del hueso superior)
+    const mid = new THREE.Group();
+    mid.position.y = -upperL;
+    root.add(mid);
+    // hueso inferior desde el mid
+    const lower = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r * 0.8, lowerL, 10), mat(color));
+    lower.position.y = -lowerL / 2;
+    lower.castShadow = true;
+    mid.add(lower);
+    // tip (mano/pie) en el extremo
+    const tipGroup = new THREE.Group();
+    tipGroup.position.y = -lowerL;
+    mid.add(tipGroup);
+    return { root, mid, tipGroup };
+  }
+
+  function buildSwordOnBack() {
+    const g = new THREE.Group();
+    // hoja
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.8, 0.08), mat(0xcfd8dc, { metalness: 0.6, roughness: 0.3 }));
+    blade.position.y = 1.8;
+    blade.castShadow = true;
+    g.add(blade);
+    // guarda
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 0.2), mat(0x888888, { metalness: 0.4 }));
+    guard.position.y = -0.1;
+    g.add(guard);
+    // mango
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.0, 8), mat(0x3a2810));
+    handle.position.y = -0.6;
+    g.add(handle);
+    return g;
+  }
+
+  function buildBowOnBack() {
+    const g = new THREE.Group();
+    // arco curvo (medio torus)
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.14, 8, 20, Math.PI * 1.3), mat(0x5a3a14));
+    bow.castShadow = true;
+    g.add(bow);
+    // cuerda
+    const stringMat = new THREE.LineBasicMaterial({ color: 0xf5f5f5 });
+    const ang = (Math.PI * 1.3) / 2;
+    const stringGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(Math.cos(ang) * 1.7, Math.sin(ang) * 1.7, 0),
+      new THREE.Vector3(Math.cos(-ang) * 1.7, Math.sin(-ang) * 1.7, 0),
+    ]);
+    const string = new THREE.Line(stringGeo, stringMat);
+    g.add(string);
+    return g;
+  }
+
+  function buildAccessory(kind, headR, baseColor) {
+    const g = new THREE.Group();
+    if (kind === 'goldenHelm') {
+      // casco dorado con cuernos a los lados
+      const helm = new THREE.Mesh(new THREE.SphereGeometry(headR * 1.15, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xffd54a, { metalness: 0.8, roughness: 0.3 }));
+      helm.castShadow = true;
+      g.add(helm);
+      // alas/cuernos
+      for (const side of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.3), mat(0x222222));
+        horn.position.set(side * (headR + 0.6), 0.1, 0);
+        horn.rotation.z = side * -0.3;
+        g.add(horn);
+      }
+    } else if (kind === 'coneHat') {
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(headR + 0.5, 1.6, 16), mat(0xf4a040));
+      hat.position.y = 0.6;
+      hat.castShadow = true;
+      g.add(hat);
+    } else if (kind === 'iceCrown') {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(headR * 0.95, headR * 0.95, 0.2, 16), mat(0xffd54a, { metalness: 0.7 }));
+      base.position.y = 0;
+      g.add(base);
+      for (const off of [-headR * 0.6, 0, headR * 0.6]) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.2, off === 0 ? 1 : 0.7, 6), mat(0x5acef0, { metalness: 0.3, emissive: 0x1a6aa0, emissiveIntensity: 0.3 }));
+        spike.position.set(off, (off === 0 ? 0.5 : 0.35), 0);
+        g.add(spike);
+      }
+    } else if (kind === 'wingedHelm') {
+      const helm = new THREE.Mesh(new THREE.SphereGeometry(headR * 1.1, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xc0c0c0, { metalness: 0.7, roughness: 0.35 }));
+      g.add(helm);
+      // visor
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.15, headR * 0.9, headR * 2), mat(0x222222));
+      visor.position.set(headR * 0.8, -headR * 0.3, 0);
+      g.add(visor);
+      // alas
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.8, 1.2), mat(0xf0f0f0));
+        wing.position.set(0, 0.2, side * (headR + 0.3));
+        wing.rotation.x = side * 0.3;
+        g.add(wing);
+      }
+    } else if (kind === 'jesterCrown') {
+      const offsets = [[-headR * 0.7, 0.6], [0, 0.9], [headR * 0.7, 0.6]];
+      const colors = [0xc41a1a, 0x1a1a1a, 0xc41a1a];
+      for (let i = 0; i < 3; i++) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.22, offsets[i][1], 6), mat(colors[i]));
+        spike.position.set(offsets[i][0], offsets[i][1] / 2, 0);
+        g.add(spike);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), mat(0xffd54a, { metalness: 0.6 }));
+        ball.position.set(offsets[i][0], offsets[i][1], 0);
+        g.add(ball);
+      }
+    } else if (kind === 'goggles') {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(headR * 2.1, 0.4, headR * 2.1), mat(0x1a1a1a));
+      band.position.y = 0.1;
+      g.add(band);
+      for (const side of [-1, 1]) {
+        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), mat(0xff8000, { emissive: 0xff6000, emissiveIntensity: 0.6 }));
+        lens.position.set(side * headR * 0.5, 0.15, headR * 0.65);
+        g.add(lens);
+      }
+    } else if (kind === 'headband') {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(headR * 2.2, 0.22, headR * 2.2), mat(0xc41a1a));
+      band.position.y = 0.2;
+      g.add(band);
+      // cintas detrás
+      const ties = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.8, 0.15), mat(0xa01010));
+      ties.position.set(-headR - 0.2, -0.1, -headR * 0.6);
+      g.add(ties);
+    } else if (kind === 'demon') {
+      for (const side of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.8, 6), mat(baseColor));
+        horn.position.set(side * headR * 0.5, headR + 0.1, 0);
+        horn.rotation.z = side * -0.25;
+        g.add(horn);
+      }
+    }
+    return g;
+  }
+
+  function buildStickman(skinId) {
+    const skin = CHAR_SKINS[skinId] || CHAR_SKINS.default;
+    const color = new THREE.Color(skin.color);
+    const armColor = new THREE.Color(skin.armColor || skin.color);
+    const legColor = new THREE.Color(skin.legColor || skin.color);
+    const clothingColor = new THREE.Color(skin.clothingColor || skin.color);
+
+    const root = new THREE.Group();
+    const P = BODY_PROPS;
+    // altura del grupo: feet en y=0, cabeza arriba
+    const pelvisY = P.lowerLeg + P.upperLeg;
+    const shouldersY = pelvisY + P.torsoH;
+    const headCenterY = shouldersY + P.neckH + P.headR;
+
+    // torso
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(P.torsoW * 0.7, P.torsoW * 0.7, P.torsoH, 14), mat(clothingColor.getHex()));
+    torso.position.y = pelvisY + P.torsoH / 2;
+    torso.castShadow = true;
+    root.add(torso);
+
+    // cuello
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, P.neckH, 10), mat(color.getHex()));
+    neck.position.y = shouldersY + P.neckH / 2;
+    neck.castShadow = true;
+    root.add(neck);
+
+    // cabeza
+    const head = new THREE.Mesh(new THREE.SphereGeometry(P.headR, 16, 14), mat(color.getHex()));
+    head.position.y = headCenterY;
+    head.castShadow = true;
+    root.add(head);
+
+    // accesorio (encima de la cabeza)
+    if (skin.accessory && skin.accessory !== 'none') {
+      const acc = buildAccessory(skin.accessory, P.headR, skin.color);
+      acc.position.y = headCenterY + P.headR * 0.5;
+      root.add(acc);
+    }
+
+    // brazos (pivote en hombros)
+    const leftArm = buildLimb(armColor.getHex(), P.upperArm, P.forearm, P.limbR);
+    leftArm.root.position.set(-P.shoulderOff, shouldersY, 0);
+    root.add(leftArm.root);
+    // mano izquierda
+    const leftHand = new THREE.Mesh(new THREE.SphereGeometry(P.limbR * 1.5, 8, 6), mat(armColor.getHex()));
+    leftArm.tipGroup.add(leftHand);
+
+    const rightArm = buildLimb(armColor.getHex(), P.upperArm, P.forearm, P.limbR);
+    rightArm.root.position.set(P.shoulderOff, shouldersY, 0);
+    root.add(rightArm.root);
+    const rightHand = new THREE.Mesh(new THREE.SphereGeometry(P.limbR * 1.5, 8, 6), mat(armColor.getHex()));
+    rightArm.tipGroup.add(rightHand);
+
+    // piernas (pivote en caderas)
+    const leftLeg = buildLimb(legColor.getHex(), P.upperLeg, P.lowerLeg, P.limbR * 1.05);
+    leftLeg.root.position.set(-P.hipOff, pelvisY, 0);
+    root.add(leftLeg.root);
+    const leftFoot = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.3, 0.9), mat(legColor.getHex()));
+    leftFoot.position.set(0, -0.15, 0.2);
+    leftLeg.tipGroup.add(leftFoot);
+
+    const rightLeg = buildLimb(legColor.getHex(), P.upperLeg, P.lowerLeg, P.limbR * 1.05);
+    rightLeg.root.position.set(P.hipOff, pelvisY, 0);
+    root.add(rightLeg.root);
+    const rightFoot = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.3, 0.9), mat(legColor.getHex()));
+    rightFoot.position.set(0, -0.15, 0.2);
+    rightLeg.tipGroup.add(rightFoot);
+
+    // espada en la espalda
+    const sword = buildSwordOnBack();
+    sword.position.set(0.6, shouldersY - 0.5, -P.torsoW * 0.55);
+    sword.rotation.z = -0.4;
+    sword.rotation.y = 0;
+    root.add(sword);
+
+    // arco en la espalda (otro lado)
+    const bow = buildBowOnBack();
+    bow.position.set(-0.6, pelvisY + P.torsoH * 0.45, -P.torsoW * 0.6);
+    bow.rotation.z = 0.2;
+    bow.rotation.y = Math.PI / 2;
+    root.add(bow);
+
+    return {
+      root,
+      leftArm, rightArm, leftLeg, rightLeg,
+      torso, head, neck,
+    };
+  }
+
+  // =================================================================
+  // PLAYER
+  // =================================================================
+  const player = {
+    rig: buildStickman(state.cosmetics.char.equipped),
+    x: 0, z: 0,
+    vx: 0, vz: 0,
+    facing: 0,             // ángulo en radianes (alrededor del eje Y)
+    walkPhase: 0,
+    speedMax: 0.45,
+  };
+  scene.add(player.rig.root);
+
+  // =================================================================
+  // INPUT
+  // =================================================================
+  const keys = new Set();
+  window.addEventListener('keydown', (e) => {
+    keys.add(e.code);
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+  // Joystick mobile
+  const joyEl = document.getElementById('joystick');
+  const knobEl = document.getElementById('joyKnob');
+  let joyActive = false, joyVX = 0, joyVY = 0, joyStartX = 0, joyStartY = 0, joyTouchId = null;
+  const W = () => cv.getBoundingClientRect().width;
+
+  function joyStart(x, y, id) {
+    joyActive = true; joyTouchId = id;
+    joyStartX = x; joyStartY = y;
+    joyEl.style.left = (x - 55) + 'px'; joyEl.style.top = (y - 55) + 'px';
+    joyEl.classList.add('active');
+    knobEl.style.transform = 'translate(0, 0)';
+  }
+  function joyMove(x, y) {
+    if (!joyActive) return;
+    const dx = x - joyStartX, dy = y - joyStartY;
+    const d = Math.hypot(dx, dy); const max = 40;
+    const cl = Math.min(d, max);
+    const nx = d > 0 ? dx / d : 0, ny = d > 0 ? dy / d : 0;
+    knobEl.style.transform = `translate(${nx * cl}px, ${ny * cl}px)`;
+    joyVX = nx * (cl / max); joyVY = ny * (cl / max);
+  }
+  function joyEnd() { joyActive = false; joyVX = 0; joyVY = 0; joyTouchId = null; joyEl.classList.remove('active'); }
+
+  cv.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      const r = cv.getBoundingClientRect();
+      const x = t.clientX - r.left, y = t.clientY - r.top;
+      if (x < W() * 0.6 && !joyActive) joyStart(x, y, t.identifier);
+    }
+  }, { passive: false });
+  cv.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyTouchId) {
+        const r = cv.getBoundingClientRect();
+        joyMove(t.clientX - r.left, t.clientY - r.top);
+      }
+    }
+  }, { passive: false });
+  cv.addEventListener('touchend', (e) => {
+    for (const t of e.changedTouches) if (t.identifier === joyTouchId) joyEnd();
+  }, { passive: false });
+  cv.addEventListener('touchcancel', joyEnd);
+
+  // =================================================================
+  // UPDATE / ANIMATION LOOP
+  // =================================================================
+  let lastT = performance.now();
+  function loop(now) {
+    const dt = Math.min(32, now - lastT); lastT = now;
+
+    // ---- input de movimiento ----
+    let mx = 0, mz = 0;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) mz -= 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) mz += 1;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
+    if (joyActive) { mx = joyVX; mz = joyVY; }
+    const m = Math.hypot(mx, mz);
+    if (m > 0) { mx /= m; mz /= m; }
+
+    // velocidad con inercia
+    const targetVx = mx * player.speedMax;
+    const targetVz = mz * player.speedMax;
+    const accel = m > 0 ? 0.22 : 0.16;
+    player.vx += (targetVx - player.vx) * accel;
+    player.vz += (targetVz - player.vz) * accel;
+    player.x += player.vx * (dt / 16.6);
+    player.z += player.vz * (dt / 16.6);
+
+    // clamp arena
+    player.x = Math.max(-ARENA_W / 2 + 4, Math.min(ARENA_W / 2 - 4, player.x));
+    player.z = Math.max(-ARENA_D / 2 + 4, Math.min(ARENA_D / 2 - 4, player.z));
+    // colisión obstáculos
+    const fixed = collideObstacle(player.x, player.z, 1.2);
+    if (fixed.x !== player.x) player.vx *= 0.3;
+    if (fixed.z !== player.z) player.vz *= 0.3;
+    player.x = fixed.x; player.z = fixed.z;
+
+    // facing
+    const speedNow = Math.hypot(player.vx, player.vz);
+    if (m > 0) {
+      const target = Math.atan2(mx, mz);
+      // lerp del ángulo por la ruta más corta
+      let diff = target - player.facing;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      player.facing += diff * 0.25;
+    }
+    player.rig.root.position.set(player.x, 0, player.z);
+    player.rig.root.rotation.y = player.facing;
+
+    // walk cycle: rotar limbs
+    player.walkPhase += (speedNow * 6 + 0.02) * (dt / 16.6);
+    const wp = player.walkPhase;
+    const swing = speedNow > 0.02 ? Math.sin(wp) * 0.7 : Math.sin(wp * 0.5) * 0.05;
+    const swingR = speedNow > 0.02 ? Math.sin(wp + Math.PI) * 0.7 : Math.sin(wp * 0.5 + Math.PI) * 0.05;
+
+    // brazos: piernas opuestas
+    player.rig.leftArm.root.rotation.x = swingR * 0.7;
+    player.rig.leftArm.mid.rotation.x = Math.max(0, -swingR) * 0.5;
+    player.rig.rightArm.root.rotation.x = swing * 0.7;
+    player.rig.rightArm.mid.rotation.x = Math.max(0, -swing) * 0.5;
+
+    // piernas
+    player.rig.leftLeg.root.rotation.x = swing * 0.6;
+    player.rig.leftLeg.mid.rotation.x = Math.max(0, -swing) * 1.2;
+    player.rig.rightLeg.root.rotation.x = swingR * 0.6;
+    player.rig.rightLeg.mid.rotation.x = Math.max(0, -swingR) * 1.2;
+
+    // bob
+    const bob = speedNow > 0.02 ? Math.abs(Math.sin(wp * 2)) * 0.15 : 0;
+    player.rig.root.position.y = bob;
+
+    // ---- cámara seguidora (tercera persona alta) ----
+    const targetCamX = player.x - Math.sin(player.facing) * 22;
+    const targetCamZ = player.z - Math.cos(player.facing) * 22;
+    const targetCamY = 18;
+    camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), 0.10);
+    const lookAt = new THREE.Vector3(player.x, 3, player.z);
+    camera.lookAt(lookAt);
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  document.getElementById('loading').classList.add('hidden');
+}
+</script>
+</body>
+</html>

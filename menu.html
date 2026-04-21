@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>Tortuga Games</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; }
+  body {
+    width: 100%; height: 100vh;
+    background: radial-gradient(ellipse at 30% 20%, #2c3e50 0%, #0e1620 70%);
+    color: white;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  h1 {
+    font-family: 'Cinzel', 'Times New Roman', serif;
+    font-size: clamp(36px, 9vw, 64px);
+    font-weight: 900;
+    letter-spacing: 4px;
+    text-align: center;
+    color: #f4d03f;
+    text-shadow: 3px 3px 0 #000, 0 0 20px rgba(244, 208, 63, 0.4);
+    margin-bottom: 8px;
+  }
+  .sub {
+    font-size: clamp(13px, 3.5vw, 18px);
+    color: #bbb;
+    margin-bottom: 40px;
+    letter-spacing: 2px;
+    font-style: italic;
+  }
+  .games {
+    display: flex; flex-direction: column; gap: 18px;
+    width: 100%; max-width: 420px;
+  }
+  .game-card {
+    display: block;
+    text-decoration: none; color: white;
+    padding: 22px 24px;
+    border-radius: 18px;
+    border: 3px solid;
+    background-size: cover; background-position: center;
+    box-shadow: 0 6px 0 rgba(0,0,0,0.5), 0 10px 30px rgba(0,0,0,0.4);
+    transition: transform 0.1s, box-shadow 0.1s;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+  }
+  .game-card:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,0.5), 0 6px 18px rgba(0,0,0,0.4); }
+
+  .game-card.runner {
+    background: linear-gradient(135deg, #88d0e8 0%, #2a6b8a 100%);
+    border-color: #1b4d63;
+  }
+  .game-card.souls {
+    background: linear-gradient(135deg, #2a1810 0%, #5a0a0a 50%, #1a0505 100%);
+    border-color: #8b0000;
+  }
+  .game-card.fighter {
+    background: linear-gradient(135deg, #1f2730 0%, #2c3640 50%, #0c1014 100%);
+    border-color: #ffd54a;
+  }
+  .game-card.fighter .game-title {
+    font-family: 'Impact', Arial, sans-serif;
+    color: #ffd54a; letter-spacing: 4px;
+  }
+  .game-card.fighter .game-tag { background: #ffd54a; color: #000; }
+  .game-card.fighter3d {
+    background: linear-gradient(135deg, #0a3050 0%, #1a4d78 50%, #041528 100%);
+    border-color: #4da6e8;
+  }
+  .game-card.fighter3d .game-title {
+    font-family: 'Impact', Arial, sans-serif;
+    color: #4da6e8; letter-spacing: 4px;
+    text-shadow: 0 0 12px rgba(77, 166, 232, 0.6), 2px 2px 0 rgba(0,0,0,0.6);
+  }
+  .game-card.fighter3d .game-tag { background: #4da6e8; color: #fff; }
+
+  .game-emoji { font-size: 56px; line-height: 1; margin-bottom: 8px; display: block; }
+  .game-title {
+    font-size: 26px; font-weight: 900; letter-spacing: 2px;
+    margin-bottom: 4px;
+    text-shadow: 2px 2px 0 rgba(0,0,0,0.6);
+  }
+  .game-card.souls .game-title {
+    font-family: 'Cinzel', 'Times New Roman', serif;
+    color: #f4d03f;
+  }
+  .game-desc {
+    font-size: 13px; opacity: 0.9; line-height: 1.4;
+  }
+  .game-tag {
+    position: absolute; top: 10px; right: 10px;
+    background: rgba(0,0,0,0.5);
+    padding: 3px 10px; border-radius: 12px;
+    font-size: 10px; font-weight: 800; letter-spacing: 1px;
+  }
+  .game-card.souls .game-tag {
+    background: #8b0000; color: #f4d03f;
+  }
+
+  footer {
+    margin-top: 40px;
+    font-size: 11px;
+    color: #555;
+    letter-spacing: 1px;
+  }
+
+  /* ash particles */
+  .ash {
+    position: fixed; top: -20px;
+    width: 3px; height: 3px;
+    background: rgba(255, 200, 100, 0.6);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: fall linear infinite;
+  }
+  @keyframes fall {
+    to { transform: translateY(110vh) translateX(20px); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+  <h1>TORTUGA GAMES</h1>
+  <div class="sub">— ELIGE TU AVENTURA —</div>
+
+  <div class="games">
+    <a href="index.html" class="game-card runner">
+      <span class="game-tag">CASUAL</span>
+      <span class="game-emoji">🐢🛹</span>
+      <div class="game-title">TORTUGA SKATER</div>
+      <div class="game-desc">Endless runner. Salta y agáchate para esquivar obstáculos. Recolecta monedas y mejora tus stats.</div>
+    </a>
+
+    <a href="souls.html" class="game-card souls">
+      <span class="game-tag">HARDCORE</span>
+      <span class="game-emoji">🐢⚔️</span>
+      <div class="game-title">TORTOISE SOULS</div>
+      <div class="game-desc">Auto-combate roguelike. Tortuga caballero con espadón. Sobrevive oleadas, sube de nivel, conquista las zonas malditas.</div>
+    </a>
+
+    <a href="fighter.html" class="game-card fighter">
+      <span class="game-tag">ARCADE</span>
+      <span class="game-emoji">🥷⚡</span>
+      <div class="game-title">STICK SLASHER</div>
+      <div class="game-desc">Stickman con espadón a la espalda. Tap izquierda/derecha para cortar oleadas, encadena combos y desbloquea habilidades brutales.</div>
+    </a>
+
+    <a href="fighter3d.html" class="game-card fighter3d">
+      <span class="game-tag">3D MVP</span>
+      <span class="game-emoji">🗿✨</span>
+      <div class="game-title">STICK SLASHER 3D</div>
+      <div class="game-desc">Versión 3D del Stick Slasher con Three.js. Modelados 3D reales, cámara tercera persona, walk cycle articulado. (MVP: solo render, sin combate aún)</div>
+    </a>
+  </div>
+
+  <footer>v0.1 · Made with 🐢</footer>
+
+  <script>
+    // ash particles for souls vibe
+    const body = document.body;
+    for (let i = 0; i < 30; i++) {
+      const a = document.createElement('div');
+      a.className = 'ash';
+      a.style.left = Math.random() * 100 + 'vw';
+      a.style.animationDuration = (8 + Math.random() * 8) + 's';
+      a.style.animationDelay = -Math.random() * 10 + 's';
+      a.style.opacity = 0.3 + Math.random() * 0.5;
+      body.appendChild(a);
+    }
+  </script>
+</body>
+</html>
