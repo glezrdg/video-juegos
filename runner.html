@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>Tortuga Skater - Runner</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; }
+  body {
+    background: linear-gradient(180deg, #7ec8e3 0%, #b5e3f0 40%, #e8f6fb 70%, #ffffff 100%);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #game {
+    position: relative;
+    width: 100vw; height: 100vh;
+    max-width: 540px; max-height: 100vh;
+    margin: 0 auto;
+    overflow: hidden;
+    background: linear-gradient(180deg, #88d0e8 0%, #c8ecf5 55%, #ffffff 100%);
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  .hud-top {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: center; gap: 8px; z-index: 10;
+    pointer-events: none;
+  }
+  .chip {
+    background: rgba(255,255,255,0.92);
+    border: 2px solid #2a6b8a;
+    border-radius: 20px;
+    padding: 4px 12px 4px 8px;
+    display: flex; align-items: center; gap: 6px;
+    font-weight: 700; color: #1b3a4b;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    font-size: 14px;
+  }
+  .chip .ico { font-size: 18px; }
+
+  .score {
+    position: absolute; top: 56px; left: 0; right: 0;
+    text-align: center; color: white;
+    font-size: 26px; font-weight: 900;
+    letter-spacing: 2px;
+    text-shadow: 2px 2px 0 #2a6b8a, -2px -2px 0 #2a6b8a, 2px -2px 0 #2a6b8a, -2px 2px 0 #2a6b8a;
+    z-index: 10; pointer-events: none;
+  }
+
+  .hint {
+    position: absolute; top: 38%; left: 0; right: 0;
+    text-align: center; color: white;
+    font-size: 18px; font-weight: 800;
+    letter-spacing: 1px;
+    text-shadow: 2px 2px 0 #2a6b8a, -2px -2px 0 #2a6b8a, 2px -2px 0 #2a6b8a, -2px 2px 0 #2a6b8a;
+    z-index: 5; pointer-events: none;
+    line-height: 1.5;
+  }
+  .hidden { display: none !important; }
+
+  /* Game over modal */
+  .modal {
+    position: absolute; inset: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.35);
+  }
+  .modal-box {
+    background: white; border: 4px solid #2a6b8a; border-radius: 18px;
+    padding: 20px 24px; min-width: 240px; text-align: center;
+    box-shadow: 0 6px 0 #1b3a4b;
+  }
+  .modal-title { font-size: 26px; font-weight: 900; color: #1b3a4b; margin-bottom: 6px; }
+  .modal-sub { font-size: 14px; color: #555; margin-bottom: 12px; }
+  .modal-score { font-size: 22px; font-weight: 800; color: #d4701c; margin-bottom: 4px; }
+  .modal-coins { font-size: 16px; color: #b9860a; font-weight: 800; margin-bottom: 14px; }
+  .btn-primary {
+    background: linear-gradient(180deg, #3fb34f, #2d8a3c);
+    color: white; font-weight: 900; font-size: 16px; letter-spacing: 1px;
+    border-radius: 12px; padding: 10px 22px; border: 2px solid #1e5f2a;
+    cursor: pointer; box-shadow: 0 3px 0 #14451d;
+  }
+  .btn-primary:active { transform: translateY(2px); box-shadow: 0 1px 0 #14451d; }
+
+  .upgrades {
+    position: absolute; bottom: 10px; left: 8px; right: 8px;
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 8px; z-index: 10;
+  }
+  .card {
+    background: linear-gradient(180deg, #d8eef7, #b1d8eb);
+    border: 3px solid #2a6b8a;
+    border-radius: 14px;
+    padding: 8px 6px;
+    display: flex; flex-direction: column; align-items: center;
+    box-shadow: 0 3px 0 #1b3a4b;
+    cursor: pointer;
+    transition: transform 0.05s;
+  }
+  .card:active { transform: translateY(2px); box-shadow: 0 1px 0 #1b3a4b; }
+  .card.disabled { opacity: 0.55; cursor: not-allowed; }
+  .card-title { font-size: 11px; font-weight: 800; color: #1b3a4b; letter-spacing: 1px; }
+  .card-lvl { font-size: 10px; font-weight: 700; color: #555; margin-top: 1px; }
+  .card-icon { font-size: 30px; line-height: 1; margin: 4px 0; }
+  .card-bar { display: flex; gap: 2px; margin: 2px 0 6px 0; }
+  .card-bar .pip { width: 8px; height: 6px; border-radius: 2px; background: #8fb4c4; }
+  .card-bar .pip.jump.on { background: #e74c3c; }
+  .card-bar .pip.shield.on { background: #3498db; }
+  .card-bar .pip.income.on { background: #f1c40f; }
+  .card-btn {
+    color: white; font-weight: 900; font-size: 11px;
+    border-radius: 10px; padding: 4px 8px;
+    display: flex; align-items: center; gap: 4px;
+    width: 100%; justify-content: center; text-align: center;
+  }
+  .card.jump   .card-btn { background: linear-gradient(180deg, #e74c3c, #a93226); border: 2px solid #7b241c; }
+  .card.shield .card-btn { background: linear-gradient(180deg, #3498db, #21618c); border: 2px solid #1a5276; }
+  .card.income .card-btn { background: linear-gradient(180deg, #f39c12, #b9770e); border: 2px solid #7e5109; }
+
+  .coin-pop {
+    position: absolute; color: #ffcc33; font-weight: 900;
+    font-size: 20px; pointer-events: none;
+    text-shadow: 1px 1px 0 #8b6914, -1px -1px 0 #8b6914, 1px -1px 0 #8b6914, -1px 1px 0 #8b6914;
+    animation: floatUp 1s ease-out forwards;
+    z-index: 20;
+  }
+  @keyframes floatUp {
+    0% { opacity: 0; transform: translateY(0) scale(0.6); }
+    25% { opacity: 1; transform: translateY(-8px) scale(1.1); }
+    100% { opacity: 0; transform: translateY(-50px) scale(1); }
+  }
+
+  .reset-btn {
+    position: absolute; top: 12px; right: 12px;
+    width: 36px; height: 36px; border-radius: 50%;
+    background: rgba(255,255,255,0.92);
+    border: 2px solid #2a6b8a;
+    font-size: 18px; cursor: pointer; z-index: 11;
+    display: flex; align-items: center; justify-content: center;
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="cv"></canvas>
+
+  <div class="hud-top">
+    <div class="chip"><span class="ico">🪙</span><span id="coinTxt">0</span></div>
+    <div class="chip"><span class="ico">🏆</span><span id="bestTxt">0</span></div>
+  </div>
+  <div class="score" id="scoreTxt">0 m</div>
+  <button class="reset-btn" id="resetBtn" title="Reiniciar">⟲</button>
+
+  <div class="hint" id="hint">
+    TAP ARRIBA = SALTAR<br>
+    TAP ABAJO = AGACHARSE<br>
+    <span style="font-size:14px;opacity:0.9">(o flechas ↑ ↓ / espacio)</span><br><br>
+    TOCA PARA EMPEZAR
+  </div>
+
+  <div class="upgrades">
+    <div class="card jump" data-upg="jump">
+      <div class="card-title">SALTO</div>
+      <div class="card-lvl" id="lvl-jump">Nv 1</div>
+      <div class="card-icon">⬆️</div>
+      <div class="card-bar" id="bar-jump"></div>
+      <div class="card-btn">MEJORAR<br><span id="cost-jump">50</span> 🪙</div>
+    </div>
+    <div class="card shield" data-upg="shield">
+      <div class="card-title">ESCUDO</div>
+      <div class="card-lvl" id="lvl-shield">Nv 1</div>
+      <div class="card-icon">🛡️</div>
+      <div class="card-bar" id="bar-shield"></div>
+      <div class="card-btn">MEJORAR<br><span id="cost-shield">80</span> 🪙</div>
+    </div>
+    <div class="card income" data-upg="income">
+      <div class="card-title">INGRESO</div>
+      <div class="card-lvl" id="lvl-income">Nv 1</div>
+      <div class="card-icon">💰</div>
+      <div class="card-bar" id="bar-income"></div>
+      <div class="card-btn">MEJORAR<br><span id="cost-income">40</span> 🪙</div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="gameOver">
+    <div class="modal-box">
+      <div class="modal-title">¡CHOCASTE!</div>
+      <div class="modal-sub">La tortuga voló del skate 🐢💥</div>
+      <div class="modal-score" id="goDist">0 m</div>
+      <div class="modal-coins" id="goCoins">+0 🪙</div>
+      <button class="btn-primary" id="retryBtn">REINTENTAR</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// =========================
+// Tortuga Skater Runner
+// =========================
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const gameEl = document.getElementById('game');
+
+let W = 0, H = 0, DPR = window.devicePixelRatio || 1;
+function resize() {
+  const rect = gameEl.getBoundingClientRect();
+  W = rect.width; H = rect.height;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- State ----------
+const SAVE_KEY = 'tortugaRunner_v1';
+const defaultState = {
+  coins: 0, best: 0,
+  upg: { jump: 1, shield: 1, income: 1 },
+};
+let state = loadState();
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return structuredClone(defaultState);
+    const s = JSON.parse(raw);
+    return { ...structuredClone(defaultState), ...s, upg: { ...defaultState.upg, ...(s.upg||{}) } };
+  } catch { return structuredClone(defaultState); }
+}
+function saveState() { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }
+
+// ---------- Upgrades ----------
+const MAX_PIPS = 6;
+function costFor(type) {
+  const lvl = state.upg[type];
+  const base = { jump: 50, shield: 80, income: 40 }[type];
+  return Math.floor(base * Math.pow(1.6, lvl - 1));
+}
+function jumpPower()   { return 13 + state.upg.jump * 1.2; }     // upward velocity
+function shieldCount() { return Math.max(0, state.upg.shield - 1); } // lvl 1 = 0 hits, lvl 2 = 1 hit, ...
+function incomeMult()  { return 1 + (state.upg.income - 1) * 0.35; }
+
+function tryUpgrade(type) {
+  const cost = costFor(type);
+  if (state.coins < cost) return flashCard(type);
+  state.coins -= cost;
+  state.upg[type]++;
+  saveState(); renderHUD();
+}
+function flashCard(type) {
+  const el = document.querySelector(`.card[data-upg="${type}"]`);
+  el.animate([{ transform:'translateX(-4px)' },{ transform:'translateX(4px)' },{ transform:'translateX(0)' }], { duration: 180, iterations: 2 });
+}
+
+// ---------- HUD ----------
+const coinTxt = document.getElementById('coinTxt');
+const bestTxt = document.getElementById('bestTxt');
+const scoreTxt= document.getElementById('scoreTxt');
+
+function fmt(n) {
+  if (n >= 1e6) return (n/1e6).toFixed(1)+'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1)+'K';
+  return Math.floor(n).toString();
+}
+function renderHUD() {
+  coinTxt.textContent = fmt(state.coins);
+  bestTxt.textContent = fmt(state.best) + 'm';
+  for (const type of ['jump','shield','income']) {
+    document.getElementById('lvl-'+type).textContent = 'Nv ' + state.upg[type];
+    document.getElementById('cost-'+type).textContent = fmt(costFor(type));
+    const bar = document.getElementById('bar-'+type);
+    bar.innerHTML = '';
+    const filled = Math.min(MAX_PIPS, ((state.upg[type]-1) % MAX_PIPS) + 1);
+    for (let i = 0; i < MAX_PIPS; i++) {
+      const pip = document.createElement('div');
+      pip.className = 'pip ' + type + (i < filled ? ' on' : '');
+      bar.appendChild(pip);
+    }
+    const card = document.querySelector(`.card[data-upg="${type}"]`);
+    card.classList.toggle('disabled', state.coins < costFor(type));
+  }
+}
+document.querySelectorAll('.card').forEach(c => {
+  c.addEventListener('click', (e) => { e.stopPropagation(); tryUpgrade(c.dataset.upg); });
+});
+document.getElementById('resetBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (confirm('¿Reiniciar todo el progreso?')) {
+    state = structuredClone(defaultState); saveState(); renderHUD();
+  }
+});
+
+// ---------- Coin popup ----------
+function coinPop(x, y, amt) {
+  const el = document.createElement('div');
+  el.className = 'coin-pop';
+  el.textContent = '+' + fmt(amt);
+  el.style.left = (x - 20) + 'px';
+  el.style.top  = (y - 20) + 'px';
+  gameEl.appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+}
+
+// ---------- Game ----------
+const GROUND_Y = () => H * 0.78;
+const TURTLE_X = () => W * 0.22;
+
+let phase = 'ready'; // ready | running | over
+let turtle = {
+  y: 0, vy: 0,
+  state: 'run',   // run | jump | duck
+  duckTimer: 0,
+};
+let obstacles = []; // { x, type, w, h, passed }
+let worldCoins = []; // { x, y, r, taken }
+let distance = 0;     // in meters (scaled)
+let runCoinsEarned = 0;
+let shieldsLeft = 0;
+let invincibleTimer = 0;
+let spawnTimer = 0;
+let speed = 0;        // px per frame at 60fps
+
+function resetRun() {
+  turtle.y = GROUND_Y();
+  turtle.vy = 0;
+  turtle.state = 'run';
+  turtle.duckTimer = 0;
+  obstacles = [];
+  worldCoins = [];
+  distance = 0;
+  runCoinsEarned = 0;
+  shieldsLeft = shieldCount();
+  invincibleTimer = 0;
+  spawnTimer = 60;
+  speed = 6;
+}
+resetRun();
+
+function startRun() {
+  if (phase === 'running') return;
+  phase = 'running';
+  resetRun();
+  document.getElementById('hint').classList.add('hidden');
+  document.getElementById('gameOver').classList.add('hidden');
+}
+
+function endRun() {
+  phase = 'over';
+  const dist = Math.floor(distance);
+  if (dist > state.best) state.best = dist;
+  saveState(); renderHUD();
+  document.getElementById('goDist').textContent = dist + ' m';
+  document.getElementById('goCoins').textContent = '+' + fmt(runCoinsEarned) + ' 🪙';
+  document.getElementById('gameOver').classList.remove('hidden');
+}
+
+// ---------- Input ----------
+function doJump() {
+  if (phase === 'ready') { startRun(); return; }
+  if (phase !== 'running') return;
+  if (turtle.state === 'run' || turtle.state === 'duck') {
+    turtle.vy = -jumpPower();
+    turtle.state = 'jump';
+    turtle.duckTimer = 0;
+  }
+}
+function doDuck() {
+  if (phase === 'ready') { startRun(); return; }
+  if (phase !== 'running') return;
+  if (turtle.state === 'run') {
+    turtle.state = 'duck';
+    turtle.duckTimer = 40; // frames
+  } else if (turtle.state === 'jump') {
+    // fast-fall
+    turtle.vy = Math.max(turtle.vy, 12);
+  }
+}
+
+cv.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  const rect = cv.getBoundingClientRect();
+  const y = t.clientY - rect.top;
+  if (y < H * 0.55) doJump(); else doDuck();
+}, { passive: false });
+
+cv.addEventListener('mousedown', (e) => {
+  const rect = cv.getBoundingClientRect();
+  const y = e.clientY - rect.top;
+  if (y < H * 0.55) doJump(); else doDuck();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); doJump(); }
+  else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); doDuck(); }
+});
+
+document.getElementById('retryBtn').addEventListener('click', startRun);
+
+// ---------- Spawning ----------
+const OBSTACLE_TYPES = [
+  { type: 'rock',   w: 34, h: 34, ground: true,  color: '#7f6b58' },  // jump over
+  { type: 'cone',   w: 28, h: 40, ground: true,  color: '#e67e22' },  // jump over
+  { type: 'log',    w: 64, h: 22, ground: true,  color: '#8a5a2b' },  // jump over (wider)
+  { type: 'bird',   w: 38, h: 28, ground: false, color: '#5d4037' },  // duck under
+  { type: 'branch', w: 50, h: 20, ground: false, color: '#4a3527' },  // duck under
+];
+
+function spawnObstacle() {
+  const pool = OBSTACLE_TYPES;
+  const t = pool[Math.floor(Math.random() * pool.length)];
+  const ob = {
+    x: W + 40,
+    type: t.type,
+    w: t.w, h: t.h,
+    ground: t.ground,
+    color: t.color,
+    passed: false,
+  };
+  if (t.ground) {
+    ob.y = GROUND_Y() - t.h;
+  } else {
+    // flying obstacle at duck height
+    ob.y = GROUND_Y() - 70;
+  }
+  obstacles.push(ob);
+
+  // sometimes spawn a coin arc after obstacle
+  if (Math.random() < 0.7) {
+    const arcBase = ob.x + 70;
+    const count = 3 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < count; i++) {
+      worldCoins.push({
+        x: arcBase + i * 28,
+        y: GROUND_Y() - 60 - Math.sin((i/(count-1)) * Math.PI) * 50,
+        r: 11,
+        taken: false,
+      });
+    }
+  }
+}
+
+function maybeSpawnCoinTrail() {
+  if (Math.random() < 0.008) {
+    const count = 4 + Math.floor(Math.random() * 5);
+    const baseY = GROUND_Y() - 40 - Math.random() * 80;
+    for (let i = 0; i < count; i++) {
+      worldCoins.push({
+        x: W + 40 + i * 26,
+        y: baseY,
+        r: 11, taken: false,
+      });
+    }
+  }
+}
+
+// ---------- Physics & update ----------
+const GRAVITY = 0.75;
+
+function update() {
+  if (phase !== 'running') return;
+
+  // speed ramps up slowly
+  speed = Math.min(14, 6 + distance * 0.003);
+  distance += speed * 0.05;
+
+  // turtle physics
+  if (turtle.state === 'jump') {
+    turtle.vy += GRAVITY;
+    turtle.y += turtle.vy;
+    if (turtle.y >= GROUND_Y()) {
+      turtle.y = GROUND_Y();
+      turtle.vy = 0;
+      turtle.state = 'run';
+    }
+  } else if (turtle.state === 'duck') {
+    turtle.duckTimer--;
+    if (turtle.duckTimer <= 0) turtle.state = 'run';
+  }
+
+  if (invincibleTimer > 0) invincibleTimer--;
+
+  // move world
+  for (const ob of obstacles) ob.x -= speed;
+  for (const c of worldCoins) c.x -= speed;
+
+  // spawn
+  spawnTimer--;
+  if (spawnTimer <= 0) {
+    spawnObstacle();
+    // gap scales with speed (more room = more air)
+    const gapBase = 70;
+    const gapRand = 60;
+    spawnTimer = Math.floor(gapBase + Math.random() * gapRand);
+  }
+  maybeSpawnCoinTrail();
+
+  // cleanup offscreen
+  obstacles = obstacles.filter(o => o.x + o.w > -20);
+  worldCoins = worldCoins.filter(c => c.x > -20 && !c.taken);
+
+  // collect coins
+  const tb = turtleBox();
+  for (const c of worldCoins) {
+    if (c.taken) continue;
+    const dx = c.x - (tb.x + tb.w/2);
+    const dy = c.y - (tb.y + tb.h/2);
+    if (dx*dx + dy*dy < (c.r + tb.w*0.4)*(c.r + tb.w*0.4)) {
+      c.taken = true;
+      const val = Math.floor(2 * incomeMult());
+      state.coins += val;
+      runCoinsEarned += val;
+      coinPop(c.x, c.y, val);
+      renderHUD();
+    }
+  }
+
+  // collision with obstacles
+  if (invincibleTimer === 0) {
+    for (const ob of obstacles) {
+      if (rectOverlap(tb, ob)) {
+        if (shieldsLeft > 0) {
+          shieldsLeft--;
+          invincibleTimer = 60;
+          // knock obstacle offscreen so we don't double-hit
+          ob.x = -999;
+        } else {
+          endRun();
+          return;
+        }
+        break;
+      }
+    }
+  }
+
+  scoreTxt.textContent = Math.floor(distance) + ' m';
+}
+
+function turtleBox() {
+  const x = TURTLE_X() - 22;
+  const w = 44;
+  if (turtle.state === 'duck') {
+    return { x, y: turtle.y - 20, w, h: 20 };
+  }
+  // run or jump
+  return { x, y: turtle.y - 40, w, h: 40 };
+}
+
+function rectOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+// ---------- Render ----------
+let bgScroll = 0;
+function drawBackground() {
+  // sky already via css, draw distant mountains & trees with parallax
+  bgScroll += (phase === 'running' ? speed : 0);
+
+  // mountains
+  ctx.fillStyle = '#a9d4e8';
+  for (let i = 0; i < 6; i++) {
+    const bx = ((i * 220) - (bgScroll * 0.15) % 220) - 50;
+    ctx.beginPath();
+    ctx.moveTo(bx, GROUND_Y());
+    ctx.lineTo(bx + 110, GROUND_Y() - 120);
+    ctx.lineTo(bx + 220, GROUND_Y());
+    ctx.closePath(); ctx.fill();
+  }
+  // trees
+  for (let i = 0; i < 10; i++) {
+    const tx = ((i * 160) - (bgScroll * 0.4) % 160) - 20;
+    drawTree(tx, GROUND_Y(), 0.8);
+  }
+  // ground fill
+  const g = ctx.createLinearGradient(0, GROUND_Y(), 0, H);
+  g.addColorStop(0, '#f2f8fb'); g.addColorStop(1, '#c9e1ea');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, GROUND_Y(), W, H - GROUND_Y());
+  // ground dashes for motion
+  ctx.strokeStyle = '#7fb3c9'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, GROUND_Y()); ctx.lineTo(W, GROUND_Y()); ctx.stroke();
+  ctx.strokeStyle = '#9cc4d4';
+  ctx.setLineDash([16, 12]);
+  ctx.lineDashOffset = -bgScroll;
+  ctx.beginPath(); ctx.moveTo(0, GROUND_Y() + 14); ctx.lineTo(W, GROUND_Y() + 14); ctx.stroke();
+  ctx.setLineDash([]);
+}
+function drawTree(x, baseY, scale=1) {
+  ctx.save(); ctx.translate(x, baseY); ctx.scale(scale, scale);
+  ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-6, -20, 12, 20);
+  ctx.fillStyle = '#2d7a3a';
+  ctx.beginPath(); ctx.moveTo(-30, -20); ctx.lineTo(0, -90); ctx.lineTo(30, -20); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#35944a';
+  ctx.beginPath(); ctx.moveTo(-26, -45); ctx.lineTo(0, -110); ctx.lineTo(26, -45); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawCoin(x, y, r) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = '#ffcc33';
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#b9860a';
+  ctx.beginPath(); ctx.arc(0, 0, r*0.6, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#ffe682';
+  ctx.font = 'bold ' + Math.floor(r*1.2) + 'px Arial';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('★', 0, 1);
+  ctx.restore();
+}
+
+function drawObstacle(ob) {
+  ctx.save();
+  if (ob.type === 'rock') {
+    ctx.fillStyle = ob.color;
+    ctx.beginPath();
+    ctx.ellipse(ob.x + ob.w/2, ob.y + ob.h, ob.w/2, ob.h/2, 0, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#5a4c3d';
+    ctx.beginPath();
+    ctx.ellipse(ob.x + ob.w*0.3, ob.y + ob.h*0.6, 4, 3, 0, 0, Math.PI*2);
+    ctx.fill();
+  } else if (ob.type === 'cone') {
+    ctx.fillStyle = ob.color;
+    ctx.beginPath();
+    ctx.moveTo(ob.x + ob.w/2, ob.y);
+    ctx.lineTo(ob.x + ob.w, ob.y + ob.h);
+    ctx.lineTo(ob.x, ob.y + ob.h);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'white';
+    ctx.fillRect(ob.x + 4, ob.y + ob.h*0.45, ob.w - 8, 4);
+    ctx.fillRect(ob.x + 2, ob.y + ob.h*0.7, ob.w - 4, 4);
+  } else if (ob.type === 'log') {
+    ctx.fillStyle = ob.color;
+    roundRect(ob.x, ob.y, ob.w, ob.h, 8, true);
+    ctx.strokeStyle = '#5a3a1b'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(ob.x + 8, ob.y + ob.h/2, 5, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ob.x + ob.w - 8, ob.y + ob.h/2, 5, 0, Math.PI*2); ctx.stroke();
+  } else if (ob.type === 'bird') {
+    // body
+    ctx.fillStyle = ob.color;
+    ctx.beginPath();
+    ctx.ellipse(ob.x + ob.w/2, ob.y + ob.h/2, ob.w/2, ob.h/2, 0, 0, Math.PI*2);
+    ctx.fill();
+    // wing (flap)
+    const flap = Math.sin(performance.now() * 0.02) * 8;
+    ctx.fillStyle = '#3e2723';
+    ctx.beginPath();
+    ctx.ellipse(ob.x + ob.w/2, ob.y + ob.h/2 - 8 + flap, ob.w*0.4, 6, 0, 0, Math.PI*2);
+    ctx.fill();
+    // beak
+    ctx.fillStyle = '#f39c12';
+    ctx.beginPath();
+    ctx.moveTo(ob.x, ob.y + ob.h/2);
+    ctx.lineTo(ob.x - 8, ob.y + ob.h/2 - 3);
+    ctx.lineTo(ob.x - 8, ob.y + ob.h/2 + 3);
+    ctx.closePath(); ctx.fill();
+    // eye
+    ctx.fillStyle = 'white';
+    ctx.beginPath(); ctx.arc(ob.x + 8, ob.y + ob.h/2 - 4, 2.5, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'black';
+    ctx.beginPath(); ctx.arc(ob.x + 8, ob.y + ob.h/2 - 4, 1.3, 0, Math.PI*2); ctx.fill();
+  } else if (ob.type === 'branch') {
+    ctx.fillStyle = ob.color;
+    roundRect(ob.x, ob.y, ob.w, ob.h, 6, true);
+    ctx.fillStyle = '#2d7a3a';
+    ctx.beginPath(); ctx.arc(ob.x + 10, ob.y, 8, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ob.x + ob.w - 10, ob.y, 8, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ob.x + ob.w/2, ob.y, 8, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function roundRect(x, y, w, h, r, fill) {
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+  if (fill) ctx.fill();
+}
+
+function drawTurtle() {
+  const cx = TURTLE_X();
+  const cy = turtle.y;
+  const duck = turtle.state === 'duck';
+  const blink = invincibleTimer > 0 && Math.floor(invincibleTimer / 6) % 2 === 0;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (blink) ctx.globalAlpha = 0.5;
+
+  // skate wheels spin
+  const wheelRot = (bgScroll * 0.1) % (Math.PI * 2);
+
+  // Skateboard
+  ctx.fillStyle = '#7a3e1d';
+  roundRect(-30, -6, 60, 8, 3, true);
+  ctx.fillStyle = '#2a2a2a';
+  for (const wx of [-22, 22]) {
+    ctx.save();
+    ctx.translate(wx, 4); ctx.rotate(wheelRot);
+    ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#666';
+    ctx.fillRect(-1, -4, 2, 8);
+    ctx.fillStyle = '#2a2a2a';
+    ctx.restore();
+  }
+
+  // Body (compressed if ducking)
+  const bodyH = duck ? 14 : 22;
+  const bodyY = duck ? -22 : -28;
+
+  // shell
+  ctx.fillStyle = '#2e7d32';
+  ctx.beginPath();
+  ctx.ellipse(0, bodyY, 26, bodyH, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#256b2a';
+  for (let i = -1; i <= 1; i++) {
+    ctx.beginPath();
+    ctx.ellipse(i*10, bodyY, 6, bodyH*0.4, 0, 0, Math.PI*2);
+    ctx.fill();
+  }
+  // belly edge
+  ctx.fillStyle = '#c5e07b';
+  ctx.beginPath();
+  ctx.ellipse(0, bodyY + bodyH*0.6, 24, 5, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  // head
+  const headX = 22, headY = duck ? -18 : -32;
+  ctx.fillStyle = '#4caf50';
+  ctx.beginPath();
+  ctx.ellipse(headX, headY, 11, 9, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = 'white';
+  ctx.beginPath(); ctx.arc(headX + 4, headY - 2, 3, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = 'black';
+  ctx.beginPath(); ctx.arc(headX + 5, headY - 2, 1.5, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#1b4d1f'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(headX + 3, headY + 1, 3, 0, Math.PI*0.7); ctx.stroke();
+
+  // shield visual
+  if (shieldsLeft > 0) {
+    ctx.strokeStyle = 'rgba(52, 152, 219, 0.9)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, bodyY, 36, 0, Math.PI*2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(52, 152, 219, 0.12)';
+    ctx.beginPath();
+    ctx.arc(0, bodyY, 36, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  drawBackground();
+  for (const ob of obstacles) drawObstacle(ob);
+  for (const c of worldCoins) if (!c.taken) drawCoin(c.x, c.y, c.r);
+  drawTurtle();
+}
+
+// ---------- Main loop ----------
+let last = performance.now();
+function loop(now) {
+  last = now;
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+renderHUD();
+</script>
+</body>
+</html>
